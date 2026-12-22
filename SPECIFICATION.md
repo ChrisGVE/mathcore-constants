@@ -292,7 +292,7 @@ arbitrary precision depending on the caller's context.
 Before 2019, μ₀ = 4π × 10⁻⁷ H/m exactly (a consequence of the
 definition of the ampere). The 2019 SI redefinition fixed the elementary
 charge instead, making μ₀ a measured quantity with a tiny relative
-uncertainty (≈ 1.5 × 10⁻¹⁰). This crate stores μ₀ as a measured CODATA
+uncertainty (≈ 1.6 × 10⁻¹⁰). This crate stores μ₀ as a measured CODATA
 2022 value with its stated uncertainty, not as a defined-exact constant.
 The catalog comment and citation note this historical change explicitly.
 
@@ -394,15 +394,20 @@ is typed as `UnitExpression`, which handles this directly. See § 3.2.
 
 All entries: `domain: FundamentalPhysics`, `citation.source: Codata2022`,
 `citation.reference: "https://physics.nist.gov/cuu/Constants/ (CODATA 2022)"`,
-`citation.retrieval_year: 2024`.
+`citation.retrieval_year: 2026`.
+
+The values and relative uncertainties here, in § 6.3 and § 6.7, and for
+`RydbergConstant` in § 6.6 were checked on 2026-12-22 against the NIST
+listing of the 2022 adjustment
+(<https://physics.nist.gov/cuu/pdf/all.pdf>).
 
 | ConstantId | display_symbol | value | unit (UnitExpression) | uncertainty (relative) |
 |---|---|---|---|---|
 | GravitationalConstant | G | 6.674 30 × 10⁻¹¹ | `Binary(Div, Binary(Pow, Atom(Meter), Literal(3)), Binary(Mul, Atom(Kilogram), Binary(Pow, Atom(Second), Literal(2))))` — m³·kg⁻¹·s⁻² | 2.2 × 10⁻⁵ |
-| FineStructureConstant | α | 7.297 352 5693 × 10⁻³ | `Atom(Count)` — dimensionless | 1.5 × 10⁻¹⁰ |
-| VacuumPermittivity | ε₀ | 8.854 187 8188 × 10⁻¹² | `Binary(Div, Atom(Farad), Atom(Meter))` — F·m⁻¹ | 1.7 × 10⁻¹⁰ |
-| VacuumPermeability | μ₀ | 1.256 637 0621 × 10⁻⁶ | `Binary(Div, Atom(Henry), Atom(Meter))` — H·m⁻¹ | 1.5 × 10⁻¹⁰ |
-| ElectronChargeToMass | e/m_e | 1.758 820 008 × 10¹¹ | `Binary(Div, Atom(Coulomb), Atom(Kilogram))` — C·kg⁻¹ | 3.0 × 10⁻¹⁰ |
+| FineStructureConstant | α | 7.297 352 5643 × 10⁻³ | `Atom(Count)` — dimensionless | 1.6 × 10⁻¹⁰ |
+| VacuumPermittivity | ε₀ | 8.854 187 8188 × 10⁻¹² | `Binary(Div, Atom(Farad), Atom(Meter))` — F·m⁻¹ | 1.6 × 10⁻¹⁰ |
+| VacuumPermeability | μ₀ | 1.256 637 061 27 × 10⁻⁶ | `Binary(Div, Atom(Henry), Atom(Meter))` — H·m⁻¹ | 1.6 × 10⁻¹⁰ |
+| ElectronChargeToMass | e/m_e | 1.758 820 008 38 × 10¹¹ | `Binary(Div, Atom(Coulomb), Atom(Kilogram))` — C·kg⁻¹ | 3.1 × 10⁻¹⁰ |
 
 **Uncertainty encoding for `GravitationalConstant`:** stored as
 `Uncertainty::Relative(Expression::Float(2.2e-5))` per CODATA's convention
@@ -412,6 +417,10 @@ of listing relative standard uncertainty u_r.
 2019 SI redefinition. Before 2019, ε₀ = 1/(μ₀ c²) exactly; now both ε₀
 and μ₀ carry small measurement uncertainties propagated from the measured
 fine-structure constant α.
+
+**ElectronChargeToMass** stores the magnitude e/m_e. NIST lists the
+quotient with the sign of the electron charge, −e/m_e =
+−1.758 820 008 38 × 10¹¹ C·kg⁻¹.
 
 **FineStructureConstant** has `unit: Atom(Count)` (dimensionless). The
 `domain: FundamentalPhysics` despite its dimensionless character because
@@ -430,9 +439,9 @@ same reference URL as § 6.2.
 
 | ConstantId | display_symbol | value (kg) | unit (UnitExpression) | uncertainty (relative) |
 |---|---|---|---|---|
-| ElectronMass | m_e | 9.109 383 7139 × 10⁻³¹ | `Atom(Kilogram)` | 1.8 × 10⁻¹⁰ |
-| ProtonMass | m_p | 1.672 621 925 × 10⁻²⁷ | `Atom(Kilogram)` | 5.1 × 10⁻¹⁰ |
-| NeutronMass | m_n | 1.674 927 500 × 10⁻²⁷ | `Atom(Kilogram)` | 5.7 × 10⁻¹⁰ |
+| ElectronMass | m_e | 9.109 383 7139 × 10⁻³¹ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
+| ProtonMass | m_p | 1.672 621 925 95 × 10⁻²⁷ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
+| NeutronMass | m_n | 1.674 927 500 56 × 10⁻²⁷ | `Atom(Kilogram)` | 5.1 × 10⁻¹⁰ |
 
 Uncertainties are stored as `Uncertainty::Relative(Expression::Float(x))`.
 
@@ -532,7 +541,7 @@ All entries: `domain: Chemistry`.
 |---|---|---|---|---|---|---|
 | MolarGasConstant | R | molar gas constant | N_A · k_B (symbolic) | `Binary(Div, Atom(Joule), Binary(Mul, Atom(Mole), Atom(Kelvin)))` — J·mol⁻¹·K⁻¹ | ExactByDefinition | DerivedExact |
 | FaradayConstant | F | Faraday constant | N_A · e (symbolic) | `Binary(Div, Atom(Coulomb), Atom(Mole))` — C·mol⁻¹ | ExactByDefinition | DerivedExact |
-| RydbergConstant | R_∞ | Rydberg constant | 1.097 373 156 816 × 10⁷ | `Unary(Inv, Atom(Meter))` — m⁻¹ | Relative: 1.9 × 10⁻¹² | Codata2022 |
+| RydbergConstant | R_∞ | Rydberg constant | 1.097 373 156 8157 × 10⁷ | `Unary(Inv, Atom(Meter))` — m⁻¹ | Relative: 1.1 × 10⁻¹² | Codata2022 |
 | StefanBoltzmannConstant | σ | Stefan–Boltzmann constant | (2π⁵ k_B⁴) / (15 h³ c²) (symbolic) | `Binary(Div, Atom(Watt), Binary(Mul, Binary(Pow, Atom(Meter), Literal(2)), Binary(Pow, Atom(Kelvin), Literal(4))))` — W·m⁻²·K⁻⁴ | ExactByDefinition | DerivedExact |
 
 **MolarGasConstant:** R = N_A · k_B. Both N_A and k_B are SI-2019 defined-exact;
@@ -547,7 +556,7 @@ are defined-exact; therefore σ is derived-exact. The symbolic form is
 preferred for CAS fidelity. Numeric value: 5.670 374 419 × 10⁻⁸ W/(m²·K⁴).
 
 **RydbergConstant:** a measured value (not exact). CODATA 2022 relative
-uncertainty ≈ 1.9 × 10⁻¹². Unit is m⁻¹, expressed as
+uncertainty ≈ 1.1 × 10⁻¹². Unit is m⁻¹, expressed as
 `UnitExpression::Unary { op: UnaryOp::Inv, child: Atom { id: Meter, prefix: None } }`.
 
 ### 6.7 Nuclear and Atomic
@@ -558,11 +567,11 @@ NuclearMagneton) or `domain: Atomic` (for BohrRadius, BohrMagneton).
 
 | ConstantId | display_symbol | display_name | value | unit (UnitExpression) | uncertainty (relative) |
 |---|---|---|---|---|---|
-| AtomicMassUnit | u | unified atomic mass unit | 1.660 539 068 92 × 10⁻²⁷ | `Atom(Kilogram)` | 3.0 × 10⁻¹⁰ |
-| BohrRadius | a_0 | Bohr radius | 5.291 772 105 44 × 10⁻¹¹ | `Atom(Meter)` | 1.5 × 10⁻¹⁰ |
-| BohrMagneton | μ_B | Bohr magneton | 9.274 010 0783 × 10⁻²⁴ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.0 × 10⁻¹⁰ |
-| NuclearMagneton | μ_N | nuclear magneton | 5.050 783 7461 × 10⁻²⁷ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
-| ComptonWavelength | λ_C | Compton wavelength | 2.426 310 238 67 × 10⁻¹² | `Atom(Meter)` | 1.5 × 10⁻¹⁰ |
+| AtomicMassUnit | u | unified atomic mass unit | 1.660 539 068 92 × 10⁻²⁷ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
+| BohrRadius | a_0 | Bohr radius | 5.291 772 105 44 × 10⁻¹¹ | `Atom(Meter)` | 1.6 × 10⁻¹⁰ |
+| BohrMagneton | μ_B | Bohr magneton | 9.274 010 0657 × 10⁻²⁴ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
+| NuclearMagneton | μ_N | nuclear magneton | 5.050 783 7393 × 10⁻²⁷ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
+| ComptonWavelength | λ_C | Compton wavelength | 2.426 310 235 38 × 10⁻¹² | `Atom(Meter)` | 3.1 × 10⁻¹⁰ |
 
 **AtomicMassUnit:** also called the dalton (Da). Defined as 1/12 the mass of
 a carbon-12 atom at rest; this is a measured value (the proton mass in atomic
@@ -1024,12 +1033,11 @@ for these three precisely because the scale factor is exact and baked in
 directly, which is the more efficient representation for the unit catalog.
 No change is needed.
 
-### MC-FLAG-4: `VacuumPermeability` — CODATA 2022 value confirmation needed — OPEN
+### MC-FLAG-4: `VacuumPermeability` — CODATA 2022 value confirmation — RESOLVED
 
-This spec cites μ₀ = 1.256 637 0621 × 10⁻⁶ H/m with relative uncertainty
-1.5 × 10⁻¹⁰ from CODATA 2022. The catalog implementer must verify these
-digits against the current NIST CODATA 2022 published table before the
-catalog is frozen. The value shown here is a best-effort citation from
-available sources but should be confirmed against
-`https://physics.nist.gov/cuu/Constants/` at implementation time.
-This is an implementation-time concern; it does not affect the spec structure.
+**Resolution (2026-12-22):** the CODATA 2022 value is
+μ₀ = 1.256 637 061 27(20) × 10⁻⁶ N·A⁻² (equivalently H·m⁻¹), relative
+standard uncertainty 1.6 × 10⁻¹⁰, per the NIST listing
+(<https://physics.nist.gov/cuu/pdf/all.pdf>). The digits drafted earlier
+came from the 2018 adjustment. The same check corrected the other measured
+CODATA entries of § 6.2, § 6.3, § 6.6 and § 6.7. No further action required.
