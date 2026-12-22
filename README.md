@@ -22,17 +22,14 @@ mathcore-units is the blocking dependency.
 
 ## Relationship to thales
 
-This crate is a **subordinate member** of the thales workspace. It is
+This crate is an independent member of the thales family of libraries. It is
 consumed by thales for symbolic-with-constants evaluation, by mathlex for
 M-R3 annotation resolution, and by mathlex-eval for numeric substitution.
 Additive-only backward compatibility once `0.1.0` ships.
 
-See the workspace-level `CLAUDE.md` for governance notes.
-
 ## Install
 
-Not yet published to crates.io. Track this repository or the thales workspace
-for release readiness.
+Not yet published to crates.io. Track this repository for release readiness.
 
 ## License
 

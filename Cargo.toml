@@ -5,17 +5,16 @@ description = "Physical, mathematical, and chemical constants with units, uncert
 readme = "README.md"
 repository = "https://github.com/ChrisGVE/mathcore-constants"
 documentation = "https://docs.rs/mathcore-constants"
-homepage = "https://github.com/ChrisGVE/mathcore-constants"
 keywords = ["constants", "physics", "codata", "science", "units"]
 categories = ["mathematics", "science"]
-authors.workspace = true
-edition.workspace = true
+authors = ["Christian C. Berclaz"]
+edition = "2021"
 license = "Apache-2.0"
-rust-version.workspace = true
+rust-version = "1.85"
 
 [dependencies]
-mathcore-units = { workspace = true }
-serde = { workspace = true, optional = true }
+mathcore-units = { git = "https://github.com/ChrisGVE/mathcore-units", version = "0.1" }
+serde = { version = "1", features = ["derive"], optional = true }
 
 [features]
 default = ["std"]
@@ -23,4 +22,4 @@ std = ["mathcore-units/std"]
 serde = ["dep:serde", "mathcore-units/serde"]
 
 [dev-dependencies]
-serde_json = { workspace = true }
+serde_json = "1"

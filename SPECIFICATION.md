@@ -876,8 +876,8 @@ iterator using a raw slice scan requires no allocation.
 | Update a measured value (e.g., CODATA 2026 → new digits) | **minor** | Document in CHANGELOG; add new CitationSource variant |
 | Correct a citation reference string or retrieval_year | **patch** | None |
 | Fix a bug (wrong digit, wrong unit) | **patch** | Announce prominently; bug-fix corrections are never breaking |
-| Rename or remove a ConstantId | **major** | Coordinate with mathcore-units and thales; follows workspace governance (thales/CLAUDE.md) |
-| Change `ConstantSpec` field set or field types | **major** | Follows workspace governance |
+| Rename or remove a ConstantId | **major** | Coordinate with mathcore-units and thales; thales sets the contract |
+| Change `ConstantSpec` field set or field types | **major** | Coordinate with mathcore-units and thales; thales sets the contract |
 | Add a new `CitationSource` or `Domain` variant | **minor** | Non-breaking addition |
 | Remove a `CitationSource` or `Domain` variant | **major** | Breaking |
 
