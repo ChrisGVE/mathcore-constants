@@ -7,7 +7,7 @@ Provides:
 
 - A registry of named constants (speed of light, Planck's constant, Avogadro's
   number, π, e, γ, …) keyed by stable enum ids
-- Each constant carries a value, its `mathcore_units::Unit`, an uncertainty
+- Each constant carries a value, its `mathcore_units::UnitExpression`, an uncertainty
   (where applicable), a citation to the authoritative source (CODATA, IUPAC,
   IAU, mathematical definition), and a domain tag (physics, math, chemistry,
   astronomy, …)
