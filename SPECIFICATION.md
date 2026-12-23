@@ -976,7 +976,7 @@ the newer mathcore-units.
 | MC-2 | `ConstantSpec` carries id, value (Expression), unit (constant slice of `(UnitId, i32)`, read as a `UnitExpression` through `unit_expression`), uncertainty (Option), citation, domain, display_symbol, display_name | Blocker |
 | MC-3 | `Citation` carries source (CitationSource), reference (non-empty &'static str), retrieval_year (u16) | Blocker |
 | MC-4 | `Uncertainty` has three variants: ExactByDefinition, Standard(Expression), Relative(Expression) | Blocker |
-| MC-5 | `lookup_constant(ConstantId) -> &'static ConstantSpec` is the single lookup entry point; O(1) dispatch | Blocker |
+| MC-5 | `lookup_constant(ConstantId) -> &'static ConstantSpec` is the single lookup function; O(1) dispatch. A consumer that must not panic searches `all_constants()` (§ 5.2) | Blocker |
 | MC-6 | `all_constants() -> &'static [ConstantSpec]` returns the complete static catalog slice | Required |
 | MC-7 | `constants_by_domain(Domain) -> impl Iterator<Item = &'static ConstantSpec>` with zero allocation | Required |
 | MC-8 | SI-2019 defined-exact constants use `Uncertainty::ExactByDefinition` and `CitationSource::DefinedExact` | Blocker |
