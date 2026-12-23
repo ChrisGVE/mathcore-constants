@@ -10,10 +10,8 @@ It depends on, and must be read alongside, `mathcore-units/SPECIFICATION.md`,
 version 1, frozen on 2026-12-22.
 Every `ConstantId` variant defined in mathcore-units § 4 has exactly one
 `ConstantSpec` entry here. Types, field names, and wire format described in
-this document are frozen for the v0.x series once accepted. Additions
-(new ConstantId variants and their matching ConstantSpec entries) are
-permitted in minor versions; removals or renames require a major version
-bump coordinated with mathcore-units and thales.
+this document are frozen for the v0.x series once accepted, and change only
+by the rules of § 13.
 
 ---
 
@@ -42,6 +40,9 @@ bump coordinated with mathcore-units and thales.
   so that `Conversion::FromConstant` in mathcore-units can reference
   constants without holding values.
 - Currency, empirical material properties, or time-varying quantities.
+- A Swift interface. 0.1.0 has no `ffi` feature and no Swift package, like
+  mathcore-units. Whether constants reach Swift, and in what form, is decided
+  by the Swift design of thales, whose package would carry them.
 - Planck units (Planck length, Planck time, Planck mass) — deferred to
   a future catalog addition, not v0.1.0 scope.
 
@@ -53,6 +54,7 @@ bump coordinated with mathcore-units and thales.
 
 ```rust
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ConstantSpec {
     /// Stable identifier, re-exported from mathcore-units.
     pub id: ConstantId,
@@ -135,6 +137,7 @@ Its serialized form is `CitationWire` (§ 10.2).
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum CitationSource {
     /// CODATA 2022 recommended values of the fundamental physical constants.
     /// Primary source for physics constants.
@@ -188,6 +191,7 @@ through arithmetic. Who will, and when, is in § 8.4.
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum Domain {
     /// Fundamental physics: c, h, ℏ, e, k_B, N_A, G, α, ε₀, μ₀.
     FundamentalPhysics,
@@ -562,7 +566,7 @@ v0.1.0 is:
 - `EulerMascheroni` (γ): stored as `Expression::Float` with the highest
   precision available (≥ 50 significant digits from a mathematical reference),
   with a catalog comment noting the limitation. If mathlex later exposes
-  `MathConst::EulerGamma`, a minor-version update replaces the float with
+  `MathConst::EulerGamma`, a compatible release replaces the float with
   the symbolic atom.
 This is a pragmatic symbolic/numeric mix determined by what mathlex supports
 today. The mc-12 requirement (symbolic storage for mathematical constants) is
@@ -641,7 +645,7 @@ The citation discipline test (§ 11) enforces rules 1–3 at compile time via
 const assertions where possible and at test time otherwise.
 
 When CODATA 2026 (or a later revision) is published, values may be updated:
-this is a minor version bump (§ 13). The citation source adds a
+this is a compatible release (§ 13). The citation source adds a
 `Codata2026` variant at that point (it does not replace `Codata2022` —
 both variants remain so consumers can detect which edition a value came from).
 
@@ -677,7 +681,8 @@ that step is an evaluator artefact, not a physical uncertainty.
 
 ### 8.4 Propagation is deferred
 
-No crate of the family propagates uncertainty yet. Two plan to, together:
+No crate of the family propagates uncertainty yet. Two have it in their designs,
+for later releases:
 
 - **mathlex-eval** owns numeric propagation: the uncertainty of an evaluated
   result. Planned for its 0.3.0; until then it ignores the field.
@@ -920,23 +925,31 @@ holds boxes. `constants_by_domain` scans the slice and allocates nothing.
 
 ## 13. Versioning
 
-| Change type | Version bump | Coordination required |
-|---|---|---|
-| Add new ConstantId (mathcore-units minor bump) + matching ConstantSpec | **minor** in both crates, same release | mathcore-units bumped first; mathcore-constants bumps in same window |
-| Update a measured value (e.g., CODATA 2026 → new digits) | **minor** | Document in CHANGELOG; add new CitationSource variant |
-| Correct a citation reference string or retrieval_year | **patch** | None |
-| Fix a bug (wrong digit, wrong unit) | **patch** | Announce prominently; bug-fix corrections are never breaking |
-| Rename or remove a ConstantId | **major** | Coordinate with mathcore-units and thales; thales sets the contract |
-| Change `ConstantSpec` field set or field types | **major** | Coordinate with mathcore-units and thales; thales sets the contract |
-| Add a new `CitationSource` or `Domain` variant | **minor** | Non-breaking addition |
-| Remove a `CitationSource` or `Domain` variant | **major** | Breaking |
+The rules are those of mathcore-units § 9. They follow Cargo, for which 0.1 and
+0.2 are incompatible: while the crate is at 0.x, a compatible change ships as
+0.1.z and a breaking one as 0.(y+1).0, coordinated with thales.
 
-**Release lockstep rule:** when mathcore-units ships a minor bump that adds
-a new `ConstantId` variant, mathcore-constants must ship a matching minor
-bump in the same release window that provides the corresponding
-`ConstantSpec`. An incomplete catalog (a `ConstantId` with no `ConstantSpec`
-entry) is not a valid release state. The CI completeness test (§ 11.1)
-enforces this at every commit.
+| Change | Release |
+|---|---|
+| A `ConstantSpec` entry for a new `ConstantId` | compatible |
+| A variant of `CitationSource` or `Domain`, or a field of `ConstantSpec` | compatible; all three are `#[non_exhaustive]` |
+| A measured value taken from a newer edition of its source | compatible; named in the changelog |
+| A wrong digit, unit, uncertainty or citation | compatible; named in the changelog |
+| Renaming or removing a variant or a field, or changing the type of a field | breaking |
+| A variant of `Uncertainty` | breaking; consumers must handle every case |
+| Any change of the wire format other than an added variant | breaking |
+| Moving to an incompatible release of mathcore-units | breaking; its types are part of this API |
+
+**Following mathcore-units.** The two crates have their own version numbers, and
+these need not match. This crate requires the release of mathcore-units it was
+built with, or a later compatible one. When mathcore-units adds a `ConstantId`,
+it is released first; this crate follows in the same release window with the
+entry, and raises its requirement to that release.
+
+Between the two releases, a program can hold a `ConstantId` that this crate does
+not know, and `lookup_constant` panics on it (§ 5.2). An incomplete catalog is
+not a valid release state: the completeness test (§ 11.1) fails when run against
+the newer mathcore-units.
 
 ---
 
@@ -1031,6 +1044,10 @@ Decision of 2026-12-23, after mathcore-units was frozen (issue 5):
 11. **The unit is stored as a constant slice**, `&'static [(UnitId, i32)]`, and
     read through `unit_expression`. A compound `UnitExpression` cannot be part
     of a `static`. This was compiled against mathcore-units 1effb6f.
+12. **Versions follow the rules of mathcore-units** (§ 13), replacing a table
+    that shipped additions as minor releases. At 0.x Cargo treats those as
+    incompatible, and consumers would hold two different `ConstantSpec` types.
+13. **Nothing is offered to Swift in 0.1.0** (§ 1.2).
 
 ---
 
