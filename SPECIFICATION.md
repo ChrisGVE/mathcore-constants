@@ -34,8 +34,8 @@ bump coordinated with mathcore-units and thales.
 
 ### 1.2 Out of scope
 
-- Uncertainty propagation through arithmetic — that is a consumer
-  responsibility (thales, unitalg, or mathlex-eval).
+- Uncertainty propagation through arithmetic — deferred; no crate of the
+  family does it when this one ships 0.1.0 (§ 8.4).
 - Unit conversion or dimension checking — lives in unitalg.
 - Arc<Expr> interop — mathcore-constants does not touch thales internals.
 - The `ConstantId` enum definition itself — lives in mathcore-units § 4
@@ -181,9 +181,7 @@ pub enum Uncertainty {
 ```
 
 Uncertainty is metadata only. This crate never propagates uncertainty
-through arithmetic. A consumer wanting uncertainty propagation (e.g., a
-Monte-Carlo evaluator in thales) reads the `uncertainty` field and manages
-propagation itself.
+through arithmetic. Who will, and when, is in § 8.4.
 
 ### 2.5 `Domain`
 
@@ -677,14 +675,23 @@ the uncertainty is `ExactByDefinition`. A numeric evaluator resolves the
 symbolic expression to a floating-point number; any rounding introduced at
 that step is an evaluator artefact, not a physical uncertainty.
 
-### 8.4 What consumers should do
+### 8.4 Propagation is deferred
 
-A consumer performing error-propagation analysis should:
-1. Read `ConstantSpec::uncertainty` for each constant used.
-2. Evaluate `Uncertainty::Standard(expr)` using mathlex-eval to get a
-   numeric σ.
-3. Apply first-order or Monte Carlo uncertainty propagation in their own
-   logic, outside this crate.
+No crate of the family propagates uncertainty yet. Two plan to, together:
+
+- **mathlex-eval** owns numeric propagation: the uncertainty of an evaluated
+  result. Planned for its 0.3.0; until then it ignores the field.
+- **thales** may add symbolic propagation: an uncertainty expression built from
+  partial derivatives. Deferred to its 0.11.0, together with mathlex-eval.
+
+mathcore-unitalg does not take part. Neither plan changes what is stored here in
+0.1.0.
+
+What they will find missing is correlation. The catalog gives each uncertainty
+on its own, while ε₀ and μ₀ are correlated through α, and the masses of § 6.4
+through G. Covariance data would be an addition to this crate, to be specified
+when one of the two needs it. A consumer that propagates on its own before then
+has to treat these correlations itself.
 
 ---
 
@@ -984,7 +991,8 @@ Decisions confirmed during spec review (2026-04-22):
    internally but mathcore-units never touches it.
 
 4. **Uncertainty is metadata, never propagated here.** Propagation belongs
-   in thales or mathlex-eval, where the computational graph is available.
+   in mathlex-eval or thales, where the computational graph is available.
+   Both have deferred it (§ 8.4).
    Storing uncertainty alongside the constant is the minimal useful
    contract.
 
