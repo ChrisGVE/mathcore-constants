@@ -195,9 +195,9 @@ through arithmetic. Who will, and when, is in § 8.4.
 pub enum Domain {
     /// Fundamental physics: c, h, ℏ, e, k_B, N_A, G, α, ε₀, μ₀.
     FundamentalPhysics,
-    /// Particle and atomic-scale: electron mass, proton mass, Bohr radius, etc.
+    /// Particle and atomic-scale: electron, proton and neutron mass, Bohr radius, etc.
     Atomic,
-    /// Nuclear: neutron mass, atomic mass unit, Compton wavelength, nuclear magneton.
+    /// Nuclear: atomic mass unit, Compton wavelength, nuclear magneton.
     Nuclear,
     /// Astronomy: solar/earth/planetary masses, radii, luminosities, AU, ly, parsec.
     Astronomy,
@@ -297,7 +297,7 @@ a best-fit value with a stated uncertainty, and that uncertainty is
 non-zero. The distinction is encoded in `CitationSource` and
 `Uncertainty` together:
 
-- `DefinedExact` + `ExactByDefinition` → fixed by SI
+- `DefinedExact` + `ExactByDefinition` → fixed by the SI, or by another formal definition (au, ly)
 - `DerivedExact` + `ExactByDefinition` → exact algebraic combination of fixed values
 - `Codata2022` + `Relative(x)` → measured with stated uncertainty
 - `Iau2015` + `ExactByDefinition` → nominal value fixed by IAU resolution (§ 4.3)
@@ -385,8 +385,10 @@ mathcore-constants/
 
 ### 5.2 Static catalog
 
-The catalog is a static `&'static [ConstantSpec]`. The master slice in
-`catalog/mod.rs` concatenates the per-domain sub-slices. Lookup is O(1)
+The catalog is a static `&'static [ConstantSpec]`. Each file of `catalog/`
+defines its entries as one `const` each, and `catalog/mod.rs` lists them all in
+one static array. Slices of the files could not be joined at compile time,
+because `ConstantSpec` is not `Copy`. Lookup is O(1)
 via a match on `ConstantId` (the compiler generates an efficient dispatch
 for small enums; no runtime hash table needed).
 
@@ -402,6 +404,10 @@ arm panics, in release builds too: a fallback value would be a wrong constant
 without an error. The CI completeness test (§ 11.1) keeps every `ConstantId` of
 the mathcore-units release this crate is built with away from it.
 
+A consumer that must not panic, such as mathlex-eval, searches the slice
+instead: `all_constants().iter().find(|spec| spec.id == id)` returns `None` for
+a constant that has no entry.
+
 ---
 
 ## 6. Catalog entries
@@ -412,7 +418,8 @@ front of each name, and the unit it stands for.
 ### 6.1 Fundamental physical — defined-exact (SI 2019)
 
 All entries: `domain: FundamentalPhysics`, `uncertainty: ExactByDefinition`,
-`citation.source: DefinedExact`, `citation.retrieval_year: 2024`.
+`citation.source: DefinedExact`, `citation.retrieval_year: 2024`, except that
+`ReducedPlanckConstant` is `DerivedExact`.
 Reference for all: SI Brochure 9th edition, Table 1 (exact defining constants).
 
 | ConstantId | display_symbol | value | unit |
@@ -473,7 +480,7 @@ it governs the strength of the electromagnetic interaction.
 ### 6.3 Particle masses
 
 All entries: `domain: Atomic`, `citation.source: Codata2022`,
-same reference URL as § 6.2.
+same reference URL and `retrieval_year` as § 6.2.
 
 | ConstantId | display_symbol | value (kg) | unit | uncertainty (relative) |
 |---|---|---|---|---|
@@ -527,7 +534,7 @@ reading only. A new value of G changes the masses with it.
 when none is specified, and which the unit `EarthRadius` of mathcore-units
 means. The mean radius, 6.371 × 10⁶ m, is not in the resolution.
 
-**Parsec** is preferably stored in its symbolic form.
+**Parsec** is stored in its symbolic form (MC-9).
 
 These constants back the mathcore-units § 5.7 constants-as-units (e.g.,
 `UnitId::SolarMass` has `Conversion::FromConstant { id: ConstantId::SolarMass }`).
@@ -544,15 +551,17 @@ All entries: `domain: Mathematics`, `citation.source: Mathematical`,
 | EulerMascheroni | γ | Euler–Mascheroni constant | `Expression::Constant(MathConst::EulerGamma)` |
 | GoldenRatio | φ | golden ratio | `Expression::Constant(MathConst::Phi)` |
 
-All four have an empty unit (dimensionless). `citation.reference` for
-each points to the standard mathematical definition (e.g., standard references
-for π, e, γ, φ) rather than a measured source.
+All four have an empty unit (dimensionless) and `retrieval_year: 2026`.
+`citation.reference` is the NIST Digital Library of Mathematical Functions,
+§ 3.12 (<https://dlmf.nist.gov/3.12>), for π, e and γ, and OEIS A001622
+(<https://oeis.org/A001622>) for φ. The approximations below were checked
+against them on 2026-12-23.
 
 **Numeric approximations** (for documentation only; the stored value is
 symbolic):
 - π ≈ 3.141 592 653 589 793
 - e ≈ 2.718 281 828 459 045
-- γ ≈ 0.577 215 664 901 532
+- γ ≈ 0.577 215 664 901 533
 - φ = (1 + √5) / 2 ≈ 1.618 033 988 749 895
 
 **v0.1.0 design decision for γ and φ** (see also § 16, MC-FLAG-2): whether
@@ -574,7 +583,8 @@ met fully for π, e, and φ; partially met for γ pending mathlex atom support.
 
 ### 6.6 Chemical
 
-All entries: `domain: Chemistry`.
+All entries: `domain: Chemistry`, same reference URL and `retrieval_year` as
+§ 6.2. The NIST listing marks R, F and σ as exact.
 
 | ConstantId | display_symbol | display_name | value | unit | uncertainty | source |
 |---|---|---|---|---|---|---|
@@ -601,7 +611,8 @@ uncertainty ≈ 1.1 × 10⁻¹².
 
 All entries: `domain: Nuclear` (for AtomicMassUnit, ComptonWavelength,
 NuclearMagneton) or `domain: Atomic` (for BohrRadius, BohrMagneton).
-`citation.source: Codata2022` for all; same NIST reference URL.
+`citation.source: Codata2022` for all; same reference URL and
+`retrieval_year` as § 6.2.
 
 | ConstantId | display_symbol | display_name | value | unit | uncertainty (relative) |
 |---|---|---|---|---|---|
@@ -679,6 +690,9 @@ the uncertainty is `ExactByDefinition`. A numeric evaluator resolves the
 symbolic expression to a floating-point number; any rounding introduced at
 that step is an evaluator artefact, not a physical uncertainty.
 
+The four masses of § 6.4 are symbolic too, but not exact: they contain the
+measured G and carry its relative uncertainty.
+
 ### 8.4 Propagation is deferred
 
 No crate of the family propagates uncertainty yet. Two have it in their designs,
@@ -693,8 +707,8 @@ mathcore-unitalg does not take part. Neither plan changes what is stored here in
 0.1.0.
 
 What they will find missing is correlation. The catalog gives each uncertainty
-on its own, while ε₀ and μ₀ are correlated through α, and the masses of § 6.4
-through G. Covariance data would be an addition to this crate, to be specified
+on its own, although many are correlated: ε₀ and μ₀ through α, for example, and
+the masses of § 6.4 through G. Covariance data would be an addition to this crate, to be specified
 when one of the two needs it. A consumer that propagates on its own before then
 has to treat these correlations itself.
 
@@ -777,6 +791,7 @@ pub struct CitationWire {
     pub retrieval_year: u16,
 }
 
+#[cfg(feature = "serde")]
 impl From<&ConstantSpec> for ConstantSpecWire { ... }
 ```
 
@@ -858,7 +873,7 @@ the physical dimension of the constant, which a table in the test states. Exampl
 
 The dimension of the slice is the sum, over its entries, of the exponent times
 the dimension of `mathcore_units::catalog::lookup(id)`. The test adds these up
-itself and does not need unitalg, which depends on this crate.
+itself and does not need unitalg.
 
 The same file checks the three rules of § 2.1.1, and compares
 `unit_expression` with a tree written by hand for one constant of each shape:
@@ -895,9 +910,8 @@ For every `UnitId` in mathcore-units § 5.7 that uses
 `Conversion::FromConstant { id }`, verify that
 `lookup_constant(id)` succeeds and that the constant's unit dimension
 matches the unit's dimension in the mathcore-units catalog. This test
-lives in the integration test suite (requiring both crates) and may be
-placed in mathcore-units's test suite rather than here to avoid circular
-test dependencies.
+lives here, in `tests/unit_coherence.rs`: this crate depends on
+mathcore-units, and the reverse would be a cycle.
 
 ---
 
@@ -932,7 +946,8 @@ The rules are those of mathcore-units § 9. They follow Cargo, for which 0.1 and
 | Change | Release |
 |---|---|
 | A `ConstantSpec` entry for a new `ConstantId` | compatible |
-| A variant of `CitationSource` or `Domain`, or a field of `ConstantSpec` | compatible; all three are `#[non_exhaustive]` |
+| A variant of `CitationSource` or `Domain` | compatible; both are `#[non_exhaustive]` |
+| A field of `ConstantSpec`, which is `#[non_exhaustive]` too | compatible if it stays out of `ConstantSpecWire`; on the wire it is breaking, because an older reader refuses an unknown field |
 | A measured value taken from a newer edition of its source | compatible; named in the changelog |
 | A wrong digit, unit, uncertainty or citation | compatible; named in the changelog |
 | Renaming or removing a variant or a field, or changing the type of a field | breaking |
@@ -1043,7 +1058,7 @@ Decision of 2026-12-23, after mathcore-units was frozen (issue 5):
 
 11. **The unit is stored as a constant slice**, `&'static [(UnitId, i32)]`, and
     read through `unit_expression`. A compound `UnitExpression` cannot be part
-    of a `static`. This was compiled against mathcore-units 1effb6f.
+    of a `static`. The sample compiled for it is on issue 5.
 12. **Versions follow the rules of mathcore-units** (§ 13), replacing a table
     that shipped additions as minor releases. At 0.x Cargo treats those as
     incompatible, and consumers would hold two different `ConstantSpec` types.
