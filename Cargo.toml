@@ -13,12 +13,12 @@ license = "Apache-2.0"
 rust-version = "1.85"
 
 [dependencies]
-mathcore-units = { git = "https://github.com/ChrisGVE/mathcore-units", version = "0.1" }
-serde = { version = "1", features = ["derive"], optional = true }
+mathcore-units = { git = "https://github.com/ChrisGVE/mathcore-units", version = "0.1", default-features = false }
+serde = { version = "1", default-features = false, features = ["derive", "alloc"], optional = true }
 
 [features]
 default = ["std"]
-std = ["mathcore-units/std"]
+std = ["mathcore-units/std", "serde?/std"]
 serde = ["dep:serde", "mathcore-units/serde"]
 
 [dev-dependencies]
