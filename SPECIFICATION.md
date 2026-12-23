@@ -139,8 +139,10 @@ pub enum CitationSource {
     /// CODATA 2022 recommended values of the fundamental physical constants.
     /// Primary source for physics constants.
     Codata2022,
-    /// IAU 2015 nominal solar and planetary values (IAU B3 resolution).
+    /// IAU 2015 nominal solar and planetary values (Resolution B3).
     Iau2015,
+    /// IAU 2009 system of astronomical constants.
+    Iau2009,
     /// IUPAC 2021 atomic weights (for atomic masses where relevant).
     Iupac2021,
     /// Fixed by SI 2019 redefinition or equivalent formal definition with
@@ -295,17 +297,27 @@ non-zero. The distinction is encoded in `CitationSource` and
 
 - `DefinedExact` + `ExactByDefinition` → fixed by SI
 - `DerivedExact` + `ExactByDefinition` → exact algebraic combination of fixed values
-- `Codata2022` + `ExactByDefinition` → no uncertainty by CODATA convention (unusual; used only where the standard says "exact" without SI definition, e.g., the IAU 2012 exact AU)
-- `Codata2022` + `Standard(x)` → measured with stated uncertainty
+- `Codata2022` + `Relative(x)` → measured with stated uncertainty
+- `Iau2015` + `ExactByDefinition` → nominal value fixed by IAU resolution (§ 4.3)
+- `Iau2015` or `Iau2009` + `Relative(x)` → mass derived from an IAU value and the measured G (§ 4.3)
 
 ### 4.3 Astronomical nominal values
 
-IAU 2015 nominal values (solar mass, Earth mass, solar radius, etc.)
-are not "measured" in the same sense as CODATA values: they are adopted
-reference values that the IAU fixes by resolution for consistency across
-models. They carry `CitationSource::Iau2015` and `Uncertainty::Standard`
-with the IAU's stated uncertainty where published, or `ExactByDefinition`
-where the IAU explicitly adopts the value as exact.
+IAU 2015 Resolution B3 adopts nominal values: fixed reference values, chosen for
+consistency across models and exact by resolution. The solar radius, the solar
+luminosity and the equatorial radius of the Earth are of this kind. They carry
+`CitationSource::Iau2015` and `Uncertainty::ExactByDefinition`.
+
+The resolution gives no masses. It fixes the mass parameters GM of the Sun, the
+Earth and Jupiter, and asks that a mass in kilograms be expressed as GM / G with
+the value of G stated. The masses here follow it, with G of CODATA 2022. The
+Moon is not in the resolution; its mass is that of the Earth times the ratio of
+the two in the IAU 2009 system of astronomical constants.
+
+A mass therefore carries the relative uncertainty of G, 2.2 × 10⁻⁵. The nominal
+GM is exact, and that of the Moon ratio, 3.3 × 10⁻⁸, is negligible beside it.
+The four masses and G are fully correlated: in a product G · M the uncertainty
+cancels, which a consumer that treats them as independent does not see.
 
 ### 4.4 Mathematical constants
 
@@ -477,42 +489,43 @@ for the ConstantId definitions and § 5.7 for the UnitId entries).
 
 ### 6.4 Astronomical
 
-All entries: `domain: Astronomy`, `citation.source: Iau2015`,
-`citation.reference: "IAU 2015 Resolution B3 nominal solar and planetary values"`,
-`citation.retrieval_year: 2024`.
+All entries: `domain: Astronomy`, `citation.retrieval_year: 2026`. The values
+were checked against the sources below on 2026-12-23.
 
-Exceptions noted per entry.
+| ConstantId | display_symbol | value | unit | uncertainty | source |
+|---|---|---|---|---|---|
+| SolarMass | M_⊙ | 1.327 124 4 × 10²⁰ / G ≈ 1.988 410 × 10³⁰ | `[(Kilogram, 1)]` | Relative: 2.2 × 10⁻⁵ | Iau2015 |
+| EarthMass | M_⊕ | 3.986 004 × 10¹⁴ / G ≈ 5.972 168 × 10²⁴ | `[(Kilogram, 1)]` | Relative: 2.2 × 10⁻⁵ | Iau2015 |
+| JupiterMass | M_J | 1.266 865 3 × 10¹⁷ / G ≈ 1.898 125 × 10²⁷ | `[(Kilogram, 1)]` | Relative: 2.2 × 10⁻⁵ | Iau2015 |
+| LunarMass | M_☾ | 1.230 003 71 × 10⁻² · 3.986 004 × 10¹⁴ / G ≈ 7.345 789 × 10²² | `[(Kilogram, 1)]` | Relative: 2.2 × 10⁻⁵ | Iau2009 |
+| SolarRadius | R_⊙ | 6.957 × 10⁸ | `[(Meter, 1)]` | ExactByDefinition | Iau2015 |
+| EarthRadius | R_⊕ | 6.3781 × 10⁶ | `[(Meter, 1)]` | ExactByDefinition | Iau2015 |
+| SolarLuminosity | L_⊙ | 3.828 × 10²⁶ | `[(Watt, 1)]` | ExactByDefinition | Iau2015 |
+| AstronomicalUnit | au | 1.495 978 707 × 10¹¹ | `[(Meter, 1)]` | ExactByDefinition | DefinedExact |
+| LightYear | ly | 9.460 730 472 580 800 × 10¹⁵ | `[(Meter, 1)]` | ExactByDefinition | DefinedExact |
+| Parsec | pc | 648 000 · au / π ≈ 3.085 677 581 491 × 10¹⁶ | `[(Meter, 1)]` | ExactByDefinition | DerivedExact |
 
-| ConstantId | display_symbol | value | unit | uncertainty |
-|---|---|---|---|---|
-| SolarMass | M_⊙ | 1.988 416 × 10³⁰ | `[(Kilogram, 1)]` | Standard: 3 × 10²⁶ kg (IAU) |
-| EarthMass | M_⊕ | 5.972 168 × 10²⁴ | `[(Kilogram, 1)]` | Standard: 6 × 10²⁰ kg (IAU) |
-| JupiterMass | M_J | 1.898 125 × 10²⁷ | `[(Kilogram, 1)]` | Standard: 9 × 10²³ kg (IAU) |
-| LunarMass | M_☾ | 7.342 × 10²² | `[(Kilogram, 1)]` | Standard: 1 × 10¹⁸ kg (IAU) |
-| SolarRadius | R_⊙ | 6.957 × 10⁸ | `[(Meter, 1)]` | ExactByDefinition (IAU nominal) |
-| EarthRadius | R_⊕ | 6.371 × 10⁶ | `[(Meter, 1)]` | ExactByDefinition (IAU nominal) |
-| SolarLuminosity | L_⊙ | 3.828 × 10²⁶ | `[(Watt, 1)]` | ExactByDefinition (IAU nominal) |
-| AstronomicalUnit | au | 1.495 978 707 × 10¹¹ | `[(Meter, 1)]` | ExactByDefinition |
-| LightYear | ly | 9.460 730 472 580 800 × 10¹⁵ | `[(Meter, 1)]` | ExactByDefinition |
-| Parsec | pc | 3.085 677 581 491 × 10¹⁶ | `[(Meter, 1)]` | ExactByDefinition |
+**References:**
 
-**AstronomicalUnit:** IAU 2012 resolution B2 fixes au = 149 597 870 700 m
-exactly. `citation.source: DefinedExact`; IAU 2012 citation.
+- `Iau2015`: IAU 2015 Resolution B3 (<https://arxiv.org/abs/1510.07674>). For the
+  masses the reference also names G of CODATA 2022.
+- `Iau2009`: Luzum et al. 2011, Table 1, Moon to Earth mass ratio
+  1.230 003 71(4) × 10⁻² (<https://doi.org/10.1007/s10569-011-9352-4>). The
+  reference also names Resolution B3 and G of CODATA 2022.
+- AstronomicalUnit: IAU 2012 Resolution B2, au = 149 597 870 700 m exactly.
+- LightYear: c times the Julian year of 365.25 × 86 400 s = 31 557 600 s.
+- Parsec: IAU 2015 Resolution B2, 648 000/π au
+  (<https://arxiv.org/abs/1510.06262>).
 
-**LightYear:** exact by construction as c · Julian year (365.25 × 86 400 s).
-The Julian-year value (31 557 600 s) is a conventional exact definition.
-`citation.source: DefinedExact`.
+**Masses:** the unrounded form GM / G is stored, with the number G of § 6.2, as
+the other derived constants are. The approximations in the table are for
+reading only. A new value of G changes the masses with it.
 
-**Parsec:** derived from the AU as 648 000 · au / π meters. Stored
-symbolically as `Expression::BinaryOp(Mul, 648000·au, Inv(Pi))` or
-numerically with the digits listed; the symbolic form is preferred.
-`citation.source: DerivedExact` (exact given exact AU and symbolic π).
+**EarthRadius** is the nominal equatorial radius, which Resolution B3 prescribes
+when none is specified, and which the unit `EarthRadius` of mathcore-units
+means. The mean radius, 6.371 × 10⁶ m, is not in the resolution.
 
-**IAU nominal vs. measured:** `SolarRadius`, `EarthRadius`, and
-`SolarLuminosity` are IAU-adopted nominal values (exact by IAU resolution);
-they carry `Uncertainty::ExactByDefinition`. `SolarMass`, `EarthMass`,
-`JupiterMass`, and `LunarMass` are measured masses with IAU-stated
-uncertainties; they carry `Uncertainty::Standard(x)`.
+**Parsec** is preferably stored in its symbolic form.
 
 These constants back the mathcore-units § 5.7 constants-as-units (e.g.,
 `UnitId::SolarMass` has `Conversion::FromConstant { id: ConstantId::SolarMass }`).
@@ -617,13 +630,14 @@ is frozen:
    mathematical reference, or SI Brochure section).
 3. `citation.retrieval_year` is the year the value was last verified
    against the source.
-4. For `Codata2022` and `Iau2015` entries, the number of significant
-   digits in `value` matches the number of digits published by the source
+4. For `Codata2022`, `Iau2015` and `Iau2009` entries, the number of
+   significant digits of every published number in `value` matches the number of digits published by the source
    (no silent truncation).
 5. The `uncertainty` variant matches the source's classification:
    - Source says "exact" or "by definition" → `ExactByDefinition`
    - Source gives a standard uncertainty in the same unit → `Standard`
    - Source gives a relative standard uncertainty u_r → `Relative`
+   - Value derived from a measured constant → `Relative`, stated in § 6
 
 The citation discipline test (§ 11) enforces rules 1–3 at compile time via
 const assertions where possible and at test time otherwise.
@@ -932,7 +946,7 @@ enforces this at every commit.
 | MC-7 | `constants_by_domain(Domain) -> impl Iterator<Item = &'static ConstantSpec>` with zero allocation | Required |
 | MC-8 | SI-2019 defined-exact constants use `Uncertainty::ExactByDefinition` and `CitationSource::DefinedExact` | Blocker |
 | MC-9 | Derived-exact constants (R, F, σ, ℏ, Parsec) store symbolic `Expression` values and `DerivedExact` source | Required |
-| MC-10 | Measured constants store CODATA 2022 / IAU 2015 values with full stated significant digits and matching `Uncertainty::Standard` or `Uncertainty::Relative` | Blocker |
+| MC-10 | Measured constants store CODATA 2022 values, and the masses of § 6.4 GM / G, with full stated significant digits and matching `Uncertainty::Standard` or `Uncertainty::Relative` | Blocker |
 | MC-11 | Every `ConstantSpec` has a non-empty citation reference and a `retrieval_year >= 2019`; enforced by CI test | Blocker |
 | MC-12 | Mathematical constants (Pi, E, EulerMascheroni, GoldenRatio) stored as symbolic `Expression` atoms, not truncated floats | Blocker |
 | MC-13 | `no_std + alloc` support: static catalog requires neither; owned types require only `alloc` | Required |
@@ -980,10 +994,10 @@ Decisions confirmed during spec review (2026-04-22):
    evaluates the expression. It also keeps the derivation self-documenting
    in the catalog source.
 
-6. **IAU nominal values are exact by IAU resolution (where adopted as
-   such).** SolarRadius, EarthRadius, SolarLuminosity are fixed by IAU
-   resolution and carry `ExactByDefinition`. SolarMass, EarthMass,
-   JupiterMass, and LunarMass are measured and carry `Standard` uncertainty.
+6. **IAU nominal values are exact by IAU resolution.** SolarRadius, EarthRadius
+   and SolarLuminosity carry `ExactByDefinition`. The masses are not nominal
+   values: they are GM / G with the uncertainty of G (corrected 2026-12-23,
+   issue 4; the draft cited the resolution for masses it does not contain).
 
 7. **CODATA 2022 is the current edition.** When CODATA 2026 is published
    a new `CitationSource::Codata2026` variant is added; the 2022 variant
