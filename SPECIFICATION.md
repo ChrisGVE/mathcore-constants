@@ -1,12 +1,13 @@
 # mathcore-constants — Specification
 
-**Version:** draft-1 (2026-04-22)
+**Version:** draft-2 (2026-12-23)
 **Status:** draft, pre-freeze
 **Target release:** v0.1.0
 **Crate kind:** data-only (types + catalog; no algebra, no computation)
 
 This document specifies the authoritative contract for `mathcore-constants`.
-It depends on, and must be read alongside, `mathcore-units/SPECIFICATION.md`.
+It depends on, and must be read alongside, `mathcore-units/SPECIFICATION.md`,
+version 1, frozen on 2026-12-22.
 Every `ConstantId` variant defined in mathcore-units § 4 has exactly one
 `ConstantSpec` entry here. Types, field names, and wire format described in
 this document are frozen for the v0.x series once accepted. Additions
@@ -59,16 +60,12 @@ pub struct ConstantSpec {
     /// Uses mathlex::Expression to allow exact symbolic forms (π, ℏ = h/2π)
     /// and high-precision numeric literals side by side.
     pub value: Expression,
-    /// Canonical SI unit for `value`, expressed as a `UnitExpression` from
-    /// mathcore-units § 2.8. Using `UnitExpression` (not a bare `UnitId`)
-    /// is required because many constants have compound units that cannot
-    /// be expressed as a single `UnitId` (e.g. G: m³·kg⁻¹·s⁻², k_B: J·K⁻¹,
-    /// N_A: mol⁻¹, σ: W·m⁻²·K⁻⁴). For simple single-unit constants the
-    /// UnitExpression degenerates to `UnitExpression::Atom { id, prefix: None }`.
-    /// See § 3 for the value/unit contract and mathcore-units § 4
-    /// "ConstantSpec unit-field contract" for the authoritative rationale.
-    pub unit: UnitExpression,
-    /// None for exactly-defined constants; Some for measured values.
+    /// Canonical SI unit of `value`, as a product of powers of named units:
+    /// `&[(UnitId::Joule, 1), (UnitId::Kelvin, -1)]` for J·K⁻¹. Empty for a
+    /// dimensionless constant. Read it with `unit_expression`. See § 2.1.1.
+    pub unit: &'static [(UnitId, i32)],
+    /// `Some(ExactByDefinition)` for exact constants (MC-8), the measured
+    /// uncertainty otherwise. No catalog entry leaves it `None`.
     pub uncertainty: Option<Uncertainty>,
     /// Authoritative citation. Every entry must have one (MC-11).
     pub citation: Citation,
@@ -79,18 +76,47 @@ pub struct ConstantSpec {
     /// Full conventional English name. e.g. "speed of light in vacuum".
     pub display_name: &'static str,
 }
+
+impl ConstantSpec {
+    /// The unit as a mathcore-units expression, built by the rule of § 2.1.1.
+    pub fn unit_expression(&self) -> UnitExpression;
+}
 ```
 
 `ConstantSpec` is not itself serde-capable as a static entry (like
 `mathcore_units::UnitSpec`). Serde coverage is provided by `ConstantSpecWire`
 for serialization contexts where data must cross a boundary (see § 10).
 
+#### 2.1.1 The unit of a constant
+
+A compound `UnitExpression` holds a `Box`, which cannot be created in a
+`static`. The catalog therefore stores the unit as constant data, in the form
+mathcore-units uses for the composition of a unit (its § 2.5.1), and
+`unit_expression` builds the expression that mathcore-units § 4 asks this
+crate to expose.
+
+Rules for the stored slice, tested in CI:
+
+1. Each `UnitId` appears at most once, with a non-zero exponent.
+2. Positive exponents come before negative ones.
+3. Every unit is the canonical SI unit of its quantity, that is, its
+   conversion is `Linear` with scale 1. No prefix can be stored.
+
+`unit_expression` builds the expression as follows. Factors keep the order of
+the slice, and a product of more than two is nested to the left.
+
+- A factor with exponent ±1 is an `Atom` without prefix. Any other factor is
+  `Binary(Pow, Atom, Literal(n))`, where n is the exponent without its sign.
+- Positive and negative factors: `Binary(Div, positive product, negative
+  product)`. J·mol⁻¹·K⁻¹ is J / (mol · K).
+- Positive factors only: their product.
+- Negative factors only: `Unary(Inv, negative product)`. mol⁻¹ is Inv(mol).
+- An empty slice: `Atom(Count)`, the dimensionless unit.
+
 ### 2.2 `Citation`
 
 ```rust
 #[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", content = "value"))]
 pub struct Citation {
     /// Which authoritative body issued the value.
     pub source: CitationSource,
@@ -100,6 +126,9 @@ pub struct Citation {
     pub retrieval_year: u16,
 }
 ```
+
+`Citation` borrows its text from the catalog, so it cannot be deserialized.
+Its serialized form is `CitationWire` (§ 10.2).
 
 ### 2.3 `CitationSource`
 
@@ -133,7 +162,7 @@ pub enum CitationSource {
 ```rust
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "kind", content = "value"))]
+#[cfg_attr(feature = "serde", serde(tag = "kind", content = "value", deny_unknown_fields))]
 pub enum Uncertainty {
     /// Value is exact by definition — no measurement uncertainty.
     /// Used for SI-2019 defined-exact constants, derived-exact constants,
@@ -354,14 +383,17 @@ pub fn constants_by_domain(domain: Domain)
     -> impl Iterator<Item = &'static ConstantSpec>;
 ```
 
-The `lookup_constant` function panics in debug builds and returns a
-defined fallback in release builds if called with a `ConstantId` for
-which no entry exists — this state is prevented by the CI completeness
-test (see § 11).
+`ConstantId` is `#[non_exhaustive]`, so the match needs a wildcard arm. That
+arm panics, in release builds too: a fallback value would be a wrong constant
+without an error. The CI completeness test (§ 11.1) keeps every `ConstantId` of
+the mathcore-units release this crate is built with away from it.
 
 ---
 
 ## 6. Catalog entries
+
+The unit column gives the stored slice (§ 2.1.1), without the `UnitId::` in
+front of each name, and the unit it stands for.
 
 ### 6.1 Fundamental physical — defined-exact (SI 2019)
 
@@ -369,14 +401,14 @@ All entries: `domain: FundamentalPhysics`, `uncertainty: ExactByDefinition`,
 `citation.source: DefinedExact`, `citation.retrieval_year: 2024`.
 Reference for all: SI Brochure 9th edition, Table 1 (exact defining constants).
 
-| ConstantId | display_symbol | value | unit (UnitExpression) |
+| ConstantId | display_symbol | value | unit |
 |---|---|---|---|
-| SpeedOfLight | c | 299 792 458 | `Binary(Div, Atom(Meter), Atom(Second))` — m·s⁻¹ |
-| PlanckConstant | h | 6.626 070 15 × 10⁻³⁴ | `Binary(Mul, Atom(Joule), Atom(Second))` — J·s |
-| ReducedPlanckConstant | ℏ | h / (2 · π) (symbolic) | `Binary(Mul, Atom(Joule), Atom(Second))` — J·s |
-| ElementaryCharge | e | 1.602 176 634 × 10⁻¹⁹ | `Atom(Coulomb)` — C |
-| BoltzmannConstant | k_B | 1.380 649 × 10⁻²³ | `Binary(Div, Atom(Joule), Atom(Kelvin))` — J·K⁻¹ |
-| AvogadroNumber | N_A | 6.022 140 76 × 10²³ | `Unary(Inv, Atom(Mole))` — mol⁻¹ |
+| SpeedOfLight | c | 299 792 458 | `[(Meter, 1), (Second, -1)]` — m·s⁻¹ |
+| PlanckConstant | h | 6.626 070 15 × 10⁻³⁴ | `[(Joule, 1), (Second, 1)]` — J·s |
+| ReducedPlanckConstant | ℏ | h / (2 · π) (symbolic) | `[(Joule, 1), (Second, 1)]` — J·s |
+| ElementaryCharge | e | 1.602 176 634 × 10⁻¹⁹ | `[(Coulomb, 1)]` — C |
+| BoltzmannConstant | k_B | 1.380 649 × 10⁻²³ | `[(Joule, 1), (Kelvin, -1)]` — J·K⁻¹ |
+| AvogadroNumber | N_A | 6.022 140 76 × 10²³ | `[(Mole, -1)]` — mol⁻¹ |
 
 **Note on `ReducedPlanckConstant`:** `value` stores the symbolic
 `Expression` for h/(2π), not a truncated float. The `unit` is identical to
@@ -384,11 +416,9 @@ Reference for all: SI Brochure 9th edition, Table 1 (exact defining constants).
 ≈ 1.054 571 817 × 10⁻³⁴ J·s. Storing symbolically keeps the exact relation
 visible to the CAS.
 
-**Note on `AvogadroNumber` unit:** mol⁻¹ is expressed as a
+**Note on `AvogadroNumber` unit:** mathcore-units has no `PerMole` unit. The
+slice `[(Mole, -1)]` stands for mol⁻¹, and `unit_expression` returns
 `UnitExpression::Unary { op: UnaryOp::Inv, child: Atom { id: Mole, prefix: None } }`.
-There is no standalone `PerMole` UnitId in mathcore-units; the compound
-expression is the canonical representation. The `ConstantSpec::unit` field
-is typed as `UnitExpression`, which handles this directly. See § 3.2.
 
 ### 6.2 Fundamental physical — measured (CODATA 2022)
 
@@ -401,13 +431,13 @@ The values and relative uncertainties here, in § 6.3 and § 6.7, and for
 listing of the 2022 adjustment
 (<https://physics.nist.gov/cuu/pdf/all.pdf>).
 
-| ConstantId | display_symbol | value | unit (UnitExpression) | uncertainty (relative) |
+| ConstantId | display_symbol | value | unit | uncertainty (relative) |
 |---|---|---|---|---|
-| GravitationalConstant | G | 6.674 30 × 10⁻¹¹ | `Binary(Div, Binary(Pow, Atom(Meter), Literal(3)), Binary(Mul, Atom(Kilogram), Binary(Pow, Atom(Second), Literal(2))))` — m³·kg⁻¹·s⁻² | 2.2 × 10⁻⁵ |
-| FineStructureConstant | α | 7.297 352 5643 × 10⁻³ | `Atom(Count)` — dimensionless | 1.6 × 10⁻¹⁰ |
-| VacuumPermittivity | ε₀ | 8.854 187 8188 × 10⁻¹² | `Binary(Div, Atom(Farad), Atom(Meter))` — F·m⁻¹ | 1.6 × 10⁻¹⁰ |
-| VacuumPermeability | μ₀ | 1.256 637 061 27 × 10⁻⁶ | `Binary(Div, Atom(Henry), Atom(Meter))` — H·m⁻¹ | 1.6 × 10⁻¹⁰ |
-| ElectronChargeToMass | e/m_e | 1.758 820 008 38 × 10¹¹ | `Binary(Div, Atom(Coulomb), Atom(Kilogram))` — C·kg⁻¹ | 3.1 × 10⁻¹⁰ |
+| GravitationalConstant | G | 6.674 30 × 10⁻¹¹ | `[(Meter, 3), (Kilogram, -1), (Second, -2)]` — m³·kg⁻¹·s⁻² | 2.2 × 10⁻⁵ |
+| FineStructureConstant | α | 7.297 352 5643 × 10⁻³ | `[]` — dimensionless | 1.6 × 10⁻¹⁰ |
+| VacuumPermittivity | ε₀ | 8.854 187 8188 × 10⁻¹² | `[(Farad, 1), (Meter, -1)]` — F·m⁻¹ | 1.6 × 10⁻¹⁰ |
+| VacuumPermeability | μ₀ | 1.256 637 061 27 × 10⁻⁶ | `[(Henry, 1), (Meter, -1)]` — H·m⁻¹ | 1.6 × 10⁻¹⁰ |
+| ElectronChargeToMass | e/m_e | 1.758 820 008 38 × 10¹¹ | `[(Coulomb, 1), (Kilogram, -1)]` — C·kg⁻¹ | 3.1 × 10⁻¹⁰ |
 
 **Uncertainty encoding for `GravitationalConstant`:** stored as
 `Uncertainty::Relative(Expression::Float(2.2e-5))` per CODATA's convention
@@ -422,26 +452,20 @@ fine-structure constant α.
 quotient with the sign of the electron charge, −e/m_e =
 −1.758 820 008 38 × 10¹¹ C·kg⁻¹.
 
-**FineStructureConstant** has `unit: Atom(Count)` (dimensionless). The
+**FineStructureConstant** has an empty unit (dimensionless). The
 `domain: FundamentalPhysics` despite its dimensionless character because
 it governs the strength of the electromagnetic interaction.
-
-**Compound units in this section:** `GravitationalConstant` (m³·kg⁻¹·s⁻²)
-and `ElectronChargeToMass` (C·kg⁻¹) use `UnitExpression` trees as shown in
-the table above. `ConstantSpec::unit` is typed as `UnitExpression`, which
-handles these directly without any workaround (see § 2.1 and
-mathcore-units § 4 "ConstantSpec unit-field contract").
 
 ### 6.3 Particle masses
 
 All entries: `domain: Atomic`, `citation.source: Codata2022`,
 same reference URL as § 6.2.
 
-| ConstantId | display_symbol | value (kg) | unit (UnitExpression) | uncertainty (relative) |
+| ConstantId | display_symbol | value (kg) | unit | uncertainty (relative) |
 |---|---|---|---|---|
-| ElectronMass | m_e | 9.109 383 7139 × 10⁻³¹ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
-| ProtonMass | m_p | 1.672 621 925 95 × 10⁻²⁷ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
-| NeutronMass | m_n | 1.674 927 500 56 × 10⁻²⁷ | `Atom(Kilogram)` | 5.1 × 10⁻¹⁰ |
+| ElectronMass | m_e | 9.109 383 7139 × 10⁻³¹ | `[(Kilogram, 1)]` | 3.1 × 10⁻¹⁰ |
+| ProtonMass | m_p | 1.672 621 925 95 × 10⁻²⁷ | `[(Kilogram, 1)]` | 3.1 × 10⁻¹⁰ |
+| NeutronMass | m_n | 1.674 927 500 56 × 10⁻²⁷ | `[(Kilogram, 1)]` | 5.1 × 10⁻¹⁰ |
 
 Uncertainties are stored as `Uncertainty::Relative(Expression::Float(x))`.
 
@@ -459,18 +483,18 @@ All entries: `domain: Astronomy`, `citation.source: Iau2015`,
 
 Exceptions noted per entry.
 
-| ConstantId | display_symbol | value | unit (UnitExpression) | uncertainty |
+| ConstantId | display_symbol | value | unit | uncertainty |
 |---|---|---|---|---|
-| SolarMass | M_⊙ | 1.988 416 × 10³⁰ | `Atom(Kilogram)` | Standard: 3 × 10²⁶ kg (IAU) |
-| EarthMass | M_⊕ | 5.972 168 × 10²⁴ | `Atom(Kilogram)` | Standard: 6 × 10²⁰ kg (IAU) |
-| JupiterMass | M_J | 1.898 125 × 10²⁷ | `Atom(Kilogram)` | Standard: 9 × 10²³ kg (IAU) |
-| LunarMass | M_☾ | 7.342 × 10²² | `Atom(Kilogram)` | Standard: 1 × 10¹⁸ kg (IAU) |
-| SolarRadius | R_⊙ | 6.957 × 10⁸ | `Atom(Meter)` | ExactByDefinition (IAU nominal) |
-| EarthRadius | R_⊕ | 6.371 × 10⁶ | `Atom(Meter)` | ExactByDefinition (IAU nominal) |
-| SolarLuminosity | L_⊙ | 3.828 × 10²⁶ | `Atom(Watt)` | ExactByDefinition (IAU nominal) |
-| AstronomicalUnit | au | 1.495 978 707 × 10¹¹ | `Atom(Meter)` | ExactByDefinition |
-| LightYear | ly | 9.460 730 472 580 800 × 10¹⁵ | `Atom(Meter)` | ExactByDefinition |
-| Parsec | pc | 3.085 677 581 491 × 10¹⁶ | `Atom(Meter)` | ExactByDefinition |
+| SolarMass | M_⊙ | 1.988 416 × 10³⁰ | `[(Kilogram, 1)]` | Standard: 3 × 10²⁶ kg (IAU) |
+| EarthMass | M_⊕ | 5.972 168 × 10²⁴ | `[(Kilogram, 1)]` | Standard: 6 × 10²⁰ kg (IAU) |
+| JupiterMass | M_J | 1.898 125 × 10²⁷ | `[(Kilogram, 1)]` | Standard: 9 × 10²³ kg (IAU) |
+| LunarMass | M_☾ | 7.342 × 10²² | `[(Kilogram, 1)]` | Standard: 1 × 10¹⁸ kg (IAU) |
+| SolarRadius | R_⊙ | 6.957 × 10⁸ | `[(Meter, 1)]` | ExactByDefinition (IAU nominal) |
+| EarthRadius | R_⊕ | 6.371 × 10⁶ | `[(Meter, 1)]` | ExactByDefinition (IAU nominal) |
+| SolarLuminosity | L_⊙ | 3.828 × 10²⁶ | `[(Watt, 1)]` | ExactByDefinition (IAU nominal) |
+| AstronomicalUnit | au | 1.495 978 707 × 10¹¹ | `[(Meter, 1)]` | ExactByDefinition |
+| LightYear | ly | 9.460 730 472 580 800 × 10¹⁵ | `[(Meter, 1)]` | ExactByDefinition |
+| Parsec | pc | 3.085 677 581 491 × 10¹⁶ | `[(Meter, 1)]` | ExactByDefinition |
 
 **AstronomicalUnit:** IAU 2012 resolution B2 fixes au = 149 597 870 700 m
 exactly. `citation.source: DefinedExact`; IAU 2012 citation.
@@ -505,7 +529,7 @@ All entries: `domain: Mathematics`, `citation.source: Mathematical`,
 | EulerMascheroni | γ | Euler–Mascheroni constant | `Expression::Constant(MathConst::EulerGamma)` |
 | GoldenRatio | φ | golden ratio | `Expression::Constant(MathConst::Phi)` |
 
-All four have `unit: Atom(Count)` (dimensionless). `citation.reference` for
+All four have an empty unit (dimensionless). `citation.reference` for
 each points to the standard mathematical definition (e.g., standard references
 for π, e, γ, φ) rather than a measured source.
 
@@ -537,12 +561,12 @@ met fully for π, e, and φ; partially met for γ pending mathlex atom support.
 
 All entries: `domain: Chemistry`.
 
-| ConstantId | display_symbol | display_name | value | unit (UnitExpression) | uncertainty | source |
+| ConstantId | display_symbol | display_name | value | unit | uncertainty | source |
 |---|---|---|---|---|---|---|
-| MolarGasConstant | R | molar gas constant | N_A · k_B (symbolic) | `Binary(Div, Atom(Joule), Binary(Mul, Atom(Mole), Atom(Kelvin)))` — J·mol⁻¹·K⁻¹ | ExactByDefinition | DerivedExact |
-| FaradayConstant | F | Faraday constant | N_A · e (symbolic) | `Binary(Div, Atom(Coulomb), Atom(Mole))` — C·mol⁻¹ | ExactByDefinition | DerivedExact |
-| RydbergConstant | R_∞ | Rydberg constant | 1.097 373 156 8157 × 10⁷ | `Unary(Inv, Atom(Meter))` — m⁻¹ | Relative: 1.1 × 10⁻¹² | Codata2022 |
-| StefanBoltzmannConstant | σ | Stefan–Boltzmann constant | (2π⁵ k_B⁴) / (15 h³ c²) (symbolic) | `Binary(Div, Atom(Watt), Binary(Mul, Binary(Pow, Atom(Meter), Literal(2)), Binary(Pow, Atom(Kelvin), Literal(4))))` — W·m⁻²·K⁻⁴ | ExactByDefinition | DerivedExact |
+| MolarGasConstant | R | molar gas constant | N_A · k_B (symbolic) | `[(Joule, 1), (Mole, -1), (Kelvin, -1)]` — J·mol⁻¹·K⁻¹ | ExactByDefinition | DerivedExact |
+| FaradayConstant | F | Faraday constant | N_A · e (symbolic) | `[(Coulomb, 1), (Mole, -1)]` — C·mol⁻¹ | ExactByDefinition | DerivedExact |
+| RydbergConstant | R_∞ | Rydberg constant | 1.097 373 156 8157 × 10⁷ | `[(Meter, -1)]` — m⁻¹ | Relative: 1.1 × 10⁻¹² | Codata2022 |
+| StefanBoltzmannConstant | σ | Stefan–Boltzmann constant | (2π⁵ k_B⁴) / (15 h³ c²) (symbolic) | `[(Watt, 1), (Meter, -2), (Kelvin, -4)]` — W·m⁻²·K⁻⁴ | ExactByDefinition | DerivedExact |
 
 **MolarGasConstant:** R = N_A · k_B. Both N_A and k_B are SI-2019 defined-exact;
 therefore R is derived-exact. Stored symbolically as `Expression` referring
@@ -556,8 +580,7 @@ are defined-exact; therefore σ is derived-exact. The symbolic form is
 preferred for CAS fidelity. Numeric value: 5.670 374 419 × 10⁻⁸ W/(m²·K⁴).
 
 **RydbergConstant:** a measured value (not exact). CODATA 2022 relative
-uncertainty ≈ 1.1 × 10⁻¹². Unit is m⁻¹, expressed as
-`UnitExpression::Unary { op: UnaryOp::Inv, child: Atom { id: Meter, prefix: None } }`.
+uncertainty ≈ 1.1 × 10⁻¹².
 
 ### 6.7 Nuclear and Atomic
 
@@ -565,13 +588,13 @@ All entries: `domain: Nuclear` (for AtomicMassUnit, ComptonWavelength,
 NuclearMagneton) or `domain: Atomic` (for BohrRadius, BohrMagneton).
 `citation.source: Codata2022` for all; same NIST reference URL.
 
-| ConstantId | display_symbol | display_name | value | unit (UnitExpression) | uncertainty (relative) |
+| ConstantId | display_symbol | display_name | value | unit | uncertainty (relative) |
 |---|---|---|---|---|---|
-| AtomicMassUnit | u | unified atomic mass unit | 1.660 539 068 92 × 10⁻²⁷ | `Atom(Kilogram)` | 3.1 × 10⁻¹⁰ |
-| BohrRadius | a_0 | Bohr radius | 5.291 772 105 44 × 10⁻¹¹ | `Atom(Meter)` | 1.6 × 10⁻¹⁰ |
-| BohrMagneton | μ_B | Bohr magneton | 9.274 010 0657 × 10⁻²⁴ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
-| NuclearMagneton | μ_N | nuclear magneton | 5.050 783 7393 × 10⁻²⁷ | `Binary(Div, Atom(Joule), Atom(Tesla))` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
-| ComptonWavelength | λ_C | Compton wavelength | 2.426 310 235 38 × 10⁻¹² | `Atom(Meter)` | 3.1 × 10⁻¹⁰ |
+| AtomicMassUnit | u | unified atomic mass unit | 1.660 539 068 92 × 10⁻²⁷ | `[(Kilogram, 1)]` | 3.1 × 10⁻¹⁰ |
+| BohrRadius | a_0 | Bohr radius | 5.291 772 105 44 × 10⁻¹¹ | `[(Meter, 1)]` | 1.6 × 10⁻¹⁰ |
+| BohrMagneton | μ_B | Bohr magneton | 9.274 010 0657 × 10⁻²⁴ | `[(Joule, 1), (Tesla, -1)]` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
+| NuclearMagneton | μ_N | nuclear magneton | 5.050 783 7393 × 10⁻²⁷ | `[(Joule, 1), (Tesla, -1)]` — J·T⁻¹ | 3.1 × 10⁻¹⁰ |
+| ComptonWavelength | λ_C | Compton wavelength | 2.426 310 235 38 × 10⁻¹² | `[(Meter, 1)]` | 3.1 × 10⁻¹⁰ |
 
 **AtomicMassUnit:** also called the dalton (Da). Defined as 1/12 the mass of
 a carbon-12 atom at rest; this is a measured value (the proton mass in atomic
@@ -580,11 +603,6 @@ registered in the catalog comment but display_symbol is `u` per IUPAC.
 This constant backs `UnitId::AtomicMassUnit` via
 `Conversion::FromConstant { id: ConstantId::AtomicMassUnit }` in
 mathcore-units § 5.7.
-
-**BohrMagneton and NuclearMagneton:** unit is J·T⁻¹, expressed as
-`UnitExpression::Binary { op: Div, left: Atom(Joule), right: Atom(Tesla) }`.
-Both `UnitId::Tesla` and `UnitId::Joule` are in mathcore-units; the
-`ConstantSpec::unit` field typed as `UnitExpression` encodes this directly.
 
 ---
 
@@ -660,7 +678,7 @@ A consumer performing error-propagation analysis should:
 
 ```rust
 /// Returns the ConstantSpec for the given id.
-/// Panics in debug builds if the id has no catalog entry.
+/// Panics if the id has no catalog entry (§ 5.2).
 /// All ConstantId variants are guaranteed to have entries in v0.1.0 (MC-1).
 pub fn lookup_constant(id: ConstantId) -> &'static ConstantSpec;
 
@@ -678,7 +696,7 @@ Re-exports from mathcore-units so callers need only one import for
 constants work:
 
 ```rust
-pub use mathcore_units::{ConstantId, UnitId, UnitExpression};
+pub use mathcore_units::{ConstantId, UnitExpression, UnitId};
 ```
 
 The `Domain`, `Uncertainty`, `Citation`, `CitationSource`, and `ConstantSpec`
@@ -695,79 +713,90 @@ Serde support is opt-in:
 ```toml
 [features]
 default = ["std"]
-std = ["mathcore-units/std"]
+std = ["mathcore-units/std", "serde?/std"]
 serde = ["dep:serde", "mathcore-units/serde"]
 ```
 
-Enabling `serde` without also enabling `mathcore-units/serde` is a compile
-error (mathcore-units types must be serializable for ConstantSpec wire to
-round-trip).
+The `serde` feature turns on that of mathcore-units, whose types are part of
+the wire form. mathcore-units and serde are both declared with
+`default-features = false`; otherwise a build without `std` would still pull it
+in. serde needs its features `derive` and `alloc`.
 
-### 10.2 `ConstantSpecWire`
+### 10.2 Wire types
 
-Because `ConstantSpec` holds `&'static str` fields and a static catalog entry
-is not owned, a separate `ConstantSpecWire` type owns the serialized form:
+`ConstantSpec` and `Citation` hold `&'static` data, which cannot be
+deserialized. Two types own the serialized form:
 
 ```rust
 #[cfg(feature = "serde")]
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", content = "value")]
+#[serde(deny_unknown_fields)]
 pub struct ConstantSpecWire {
     pub id: ConstantId,
     pub value: Expression,
-    pub unit: UnitExpression,   // compound-unit capable; matches ConstantSpec::unit
+    pub unit: UnitExpression,   // from ConstantSpec::unit_expression
     pub uncertainty: Option<Uncertainty>,
-    pub citation: Citation,
+    pub citation: CitationWire,
     pub domain: Domain,
     pub display_symbol: String,
     pub display_name: String,
 }
 
-impl From<&'static ConstantSpec> for ConstantSpecWire { ... }
+#[cfg(feature = "serde")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CitationWire {
+    pub source: CitationSource,
+    pub reference: String,
+    pub retrieval_year: u16,
+}
+
+impl From<&ConstantSpec> for ConstantSpecWire { ... }
 ```
+
+The rules are those of mathcore-units § 7:
+
+- A struct is a plain object of its fields, without an envelope.
+- An enum without data is a string, the variant name: `ConstantId`, `Domain`
+  and `CitationSource`.
+- An enum that carries data uses `tag = "kind", content = "value"`:
+  `Uncertainty` here, `UnitExpression` in mathcore-units.
+- An unknown or repeated field is an error.
 
 ### 10.3 JSON example
 
 ```json
 {
-  "kind": "ConstantSpec",
-  "value": {
-    "id": "SpeedOfLight",
-    "value": { "kind": "Integer", "value": "299792458" },
-    "unit": "Meter",
-    "uncertainty": { "kind": "ExactByDefinition" },
-    "citation": {
-      "source": { "kind": "DefinedExact" },
-      "reference": "SI Brochure 9th ed., Table 1",
-      "retrieval_year": 2024
-    },
-    "domain": { "kind": "FundamentalPhysics" },
-    "display_symbol": "c",
-    "display_name": "speed of light in vacuum"
-  }
+  "id": "SpeedOfLight",
+  "value": { "kind": "Integer", "value": "299792458" },
+  "unit": {
+    "kind": "Binary",
+    "value": {
+      "op": "Div",
+      "left": {"kind": "Atom", "value": {"id": "Meter"}},
+      "right": {"kind": "Atom", "value": {"id": "Second"}}
+    }
+  },
+  "uncertainty": { "kind": "ExactByDefinition" },
+  "citation": {
+    "source": "DefinedExact",
+    "reference": "SI Brochure 9th ed., Table 1",
+    "retrieval_year": 2024
+  },
+  "domain": "FundamentalPhysics",
+  "display_symbol": "c",
+  "display_name": "speed of light in vacuum"
 }
 ```
 
-The `unit` field serializes as a `UnitExpression` JSON object. For
-`SpeedOfLight` (m·s⁻¹), the wire form would be:
-```json
-"unit": {
-  "kind": "Binary",
-  "value": {
-    "op": {"kind": "Div"},
-    "left":  {"kind": "Atom", "value": {"id": "Meter",  "prefix": null}},
-    "right": {"kind": "Atom", "value": {"id": "Second", "prefix": null}}
-  }
-}
-```
-The simple example above uses `"unit": "Meter"` as a placeholder shorthand only.
-All production wire payloads use the full `UnitExpression` encoding.
+A `prefix` of `None` is left out, as mathcore-units prescribes. The form of
+`value` is provisional until its type is settled (MC-FLAG-5).
 
 ### 10.4 Stability
 
-Wire format is stable for v0.x. New `CitationSource` variants serialize to
-new tag strings without breaking readers that ignore unknown tags (forward
-compatibility).
+Wire format is stable for v0.x. An older reader rejects a variant added later,
+in `CitationSource` as in `ConstantId`, so the reading side must be at least as
+new as the writing side, as in mathcore-units § 7.
 
 ---
 
@@ -777,45 +806,37 @@ compatibility).
 
 ```rust
 // tests/catalog_completeness.rs
-// For every ConstantId variant, lookup_constant returns a valid entry.
-// This test fails to compile if a new ConstantId is added without a catalog entry.
 #[test]
-fn every_constant_id_has_a_spec() {
-    use mathcore_units::ConstantId;
-    let ids = [
-        ConstantId::SpeedOfLight,
-        ConstantId::PlanckConstant,
-        // ... all variants listed explicitly
-    ];
-    for id in ids {
-        let spec = lookup_constant(id);
-        assert_eq!(spec.id, id);
+fn every_constant_id_has_exactly_one_spec() {
+    for &id in ConstantId::ALL {
+        assert_eq!(lookup_constant(id).id, id);
     }
+    assert_eq!(all_constants().len(), ConstantId::ALL.len());
 }
 ```
 
-The test lists every variant explicitly rather than using a count, so adding
-a new `ConstantId` without a matching catalog entry causes a compile-time
-exhaustiveness failure or a runtime assertion failure.
+`ConstantId::ALL` is generated together with the enum in mathcore-units, so it
+cannot miss a variant. A `ConstantId` without an entry makes this test fail when
+it runs. It cannot be a compile error: the enum is `#[non_exhaustive]`, and a
+match in this crate needs a wildcard arm.
 
 ### 11.2 Unit coherence
 
-For each `ConstantSpec`, the test verifies that the `unit` field's dimension
-matches the expected physical dimension of the constant. The expected
-dimension is encoded in a per-constant lookup table in the test. Example:
+For each `ConstantSpec`, the test verifies that the dimension of `unit` matches
+the physical dimension of the constant, which a table in the test states. Example:
 
 - SpeedOfLight → dimension: Length·Time⁻¹
 - PlanckConstant → dimension: Length²·Mass·Time⁻¹ (= J·s)
 - AvogadroNumber → dimension: Amount⁻¹
 - FineStructureConstant → dimension: empty (dimensionless)
 
-Because `ConstantSpec::unit` is a `UnitExpression`, the test evaluates
-the expression's dimension by recursively resolving each `UnitExpression`
-leaf via `mathcore_units::catalog::lookup_unit(id)` and combining dimensions
-using the `UnitExpression` operator semantics (mul adds exponents, div
-subtracts, pow scales). This evaluation logic lives in `unitalg`; the test
-calls `unitalg::dimension_of(spec.unit)` (or an equivalent function) and
-asserts against the expected `Dimension` value.
+The dimension of the slice is the sum, over its entries, of the exponent times
+the dimension of `mathcore_units::catalog::lookup(id)`. The test adds these up
+itself and does not need unitalg, which depends on this crate.
+
+The same file checks the three rules of § 2.1.1, and compares
+`unit_expression` with a tree written by hand for one constant of each shape:
+quotient, product, reciprocal, single unit, power and dimensionless.
 
 ### 11.3 Citation discipline
 
@@ -863,17 +884,16 @@ Feature flags:
 ```toml
 [features]
 default = ["std"]
-std = ["mathcore-units/std"]
+std = ["mathcore-units/std", "serde?/std"]
 serde = ["dep:serde", "mathcore-units/serde"]
 ```
 
-`no_std + alloc`: when `std` is not enabled, `BTreeMap`, `Vec`, and
-`String` come from `alloc`. The static catalog itself uses only
+`no_std + alloc`: when `std` is not enabled, `Box` and `String` come from
+`alloc`. The static catalog itself uses only
 `&'static [ConstantSpec]` and `&'static str`, which require neither
 `std` nor `alloc`. The `alloc` crate is required only for
-`ConstantSpecWire` (owned Strings) and the `constants_by_domain`
-iterator (when it is backed by a filtered `Vec`). An alternative
-iterator using a raw slice scan requires no allocation.
+the wire types (owned Strings) and for `unit_expression`, whose result
+holds boxes. `constants_by_domain` scans the slice and allocates nothing.
 
 ---
 
@@ -904,7 +924,7 @@ enforces this at every commit.
 | ID | Requirement | Severity |
 |---|---|---|
 | MC-1 | Every `ConstantId` variant from mathcore-units § 4 has exactly one `ConstantSpec` entry in the catalog | Blocker |
-| MC-2 | `ConstantSpec` carries id, value (Expression), unit (UnitExpression), uncertainty (Option), citation, domain, display_symbol, display_name | Blocker |
+| MC-2 | `ConstantSpec` carries id, value (Expression), unit (constant slice of `(UnitId, i32)`, read as a `UnitExpression` through `unit_expression`), uncertainty (Option), citation, domain, display_symbol, display_name | Blocker |
 | MC-3 | `Citation` carries source (CitationSource), reference (non-empty &'static str), retrieval_year (u16) | Blocker |
 | MC-4 | `Uncertainty` has three variants: ExactByDefinition, Standard(Expression), Relative(Expression) | Blocker |
 | MC-5 | `lookup_constant(ConstantId) -> &'static ConstantSpec` is the single lookup entry point; O(1) dispatch | Blocker |
@@ -916,11 +936,11 @@ enforces this at every commit.
 | MC-11 | Every `ConstantSpec` has a non-empty citation reference and a `retrieval_year >= 2019`; enforced by CI test | Blocker |
 | MC-12 | Mathematical constants (Pi, E, EulerMascheroni, GoldenRatio) stored as symbolic `Expression` atoms, not truncated floats | Blocker |
 | MC-13 | `no_std + alloc` support: static catalog requires neither; owned types require only `alloc` | Required |
-| MC-14 | Serde opt-in via `serde` feature; `ConstantSpecWire` owns the serialized form; wire format stable for v0.x | Required |
-| MC-15 | Serde wire format uses `#[serde(tag = "kind", content = "value")]` matching mathcore-units convention | Required |
+| MC-14 | Serde opt-in via `serde` feature; `ConstantSpecWire` and `CitationWire` own the serialized form; wire format stable for v0.x | Required |
+| MC-15 | Serde wire format follows mathcore-units § 7: structs are plain objects, enums without data are strings, enums with data use `tag = "kind", content = "value"`, unknown fields are errors | Required |
 | MC-16 | VacuumPermeability stored as measured (not exact) with CODATA 2022 value and note on SI-2019 shift | Blocker |
-| MC-17 | Catalog completeness CI test enumerates all `ConstantId` variants explicitly; fails on missing entry | Blocker |
-| MC-18 | Unit coherence CI test: each `ConstantSpec::unit` dimension matches the constant's physical dimension | Required |
+| MC-17 | Catalog completeness CI test iterates over `ConstantId::ALL`; fails on a missing entry | Blocker |
+| MC-18 | Unit coherence CI test: each `ConstantSpec::unit` dimension matches the constant's physical dimension, and the slice obeys § 2.1.1 | Required |
 | MC-19 | Constants-as-units coherence: every `Conversion::FromConstant { id }` in mathcore-units maps to a valid `ConstantSpec` entry | Required |
 | MC-20 | Domain tag for every constant documented in § 6; no domain left empty (enforced by domain-coverage test) | Required |
 | MC-21 | `ConstantId` and `UnitId` re-exported from crate root so callers need only one import | Required |
@@ -972,7 +992,7 @@ Decisions confirmed during spec review (2026-04-22):
 8. **`ConstantSpecWire` for serde, not direct derive on `ConstantSpec`.**
    `ConstantSpec` holds `&'static str`; serde-deriving on it forces lifetime
    annotations throughout wire code. `ConstantSpecWire` owns Strings and
-   derives cleanly.
+   derives cleanly. `Citation` has the same problem and gets `CitationWire`.
 
 9. **`constants_by_domain` is zero-allocation.** The iterator is a filtered
    scan of the static slice. No `Vec` allocation at call time. Consumers
@@ -984,19 +1004,23 @@ Decisions confirmed during spec review (2026-04-22):
     in a future catalog addition once the symbolic simplification in thales
     is stable enough to validate them.
 
+Decision of 2026-12-23, after mathcore-units was frozen (issue 5):
+
+11. **The unit is stored as a constant slice**, `&'static [(UnitId, i32)]`, and
+    read through `unit_expression`. A compound `UnitExpression` cannot be part
+    of a `static`. This was compiled against mathcore-units 1effb6f.
+
 ---
 
 ## 16. Flagged issues
 
 ### MC-FLAG-1: `ConstantSpec::unit` field type — RESOLVED
 
-**Resolution (2026-04-22):** `ConstantSpec::unit` is now typed as
-`UnitExpression` (not `UnitId`). This resolves the compound-unit limitation
-identified in the original draft. The authoritative basis is
-mathcore-units § 4 "ConstantSpec unit-field contract", which explicitly
-mandates `UnitExpression` for this field. All catalog tables, the
-`ConstantSpecWire` struct, and the MC-2 requirement have been updated
-accordingly. No further action required.
+**Resolution (2026-12-23):** a single `UnitId` cannot express a compound unit,
+and a `UnitExpression` cannot be stored in the static catalog. The field is a
+constant slice, and `unit_expression` exposes the `UnitExpression` that
+mathcore-units § 4 requires (§ 2.1.1). This replaces the resolution of
+2026-04-22, which typed the field itself as `UnitExpression`.
 
 ### MC-FLAG-2: mathlex `Expression` symbolic atom coverage for γ and φ — OPEN
 
@@ -1041,3 +1065,13 @@ standard uncertainty 1.6 × 10⁻¹⁰, per the NIST listing
 (<https://physics.nist.gov/cuu/pdf/all.pdf>). The digits drafted earlier
 came from the 2018 adjustment. The same check corrected the other measured
 CODATA entries of § 6.2, § 6.3, § 6.6 and § 6.7. No further action required.
+
+### MC-FLAG-5: the type of `ConstantSpec::value` — OPEN
+
+This document stores values as `mathlex::Expression`, but the crate has no
+mathlex dependency, and mathlex plans to depend on this crate, which would be a
+cycle. An `Expression` that holds a `Box` could not be part of the static catalog
+either, for the reason given in § 2.1.1. The type is to be chosen together with
+mathlex and mathlex-eval
+(<https://github.com/ChrisGVE/mathcore-unitalg/issues/2>). Until then every use
+of `Expression` here, in `value` and in `Uncertainty`, is provisional.
